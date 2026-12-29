@@ -1,0 +1,38 @@
+diff --git a/plugins/topbar/src/island/stash_helper.rs b/plugins/topbar/src/island/stash_helper.rs
+index 26c2710e..295e0d23 100644
+--- a/plugins/topbar/src/island/stash_helper.rs
++++ b/plugins/topbar/src/island/stash_helper.rs
+@@ -364,12 +364,33 @@ impl IDropTarget_Impl for HelperDrop_Impl {
+     }
+ }
+ 
++/// Follows the island window (resolution, DPI, monitor or bar position can change after this helper starts).
++unsafe fn sync_zone(h: HWND, host: HWND) {
++    let mut hr: RECT = zeroed();
++    if GetWindowRect(host, &mut hr) == 0 || hr.right <= hr.left {
++        return;
++    }
++    let dpi = windows_sys::Win32::UI::HiDpi::GetDpiForWindow(host).max(96) as f32;
++    let scale = dpi / 96.0;
++    let cx = (hr.left + hr.right) / 2;
++    let half = (210.0 * scale).round() as i32;
++    let top = hr.top;
++    let height = (96.0 * scale).round() as i32;
++    let (l, t, r, b) = (cx - half, top, cx + half, top + height);
++    let mut cur: RECT = zeroed();
++    GetWindowRect(h, &mut cur);
++    if cur.left != l || cur.top != t || cur.right != r || cur.bottom != b {
++        SetWindowPos(h, null_mut(), l, t, (r - l).max(1), (b - t).max(1), SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
++    }
++}
++
+ unsafe fn poll(h: HWND) {
+     let host = HOST.load(Relaxed);
+     if host == 0 || IsWindow(host as HWND) == 0 {
+         PostQuitMessage(0);
+         return;
+     }
++    sync_zone(h, host as HWND);
+     let mut p: POINT = zeroed();
+     GetCursorPos(&mut p);
+     let down = GetAsyncKeyState(VK_LBUTTON as i32) < 0;
